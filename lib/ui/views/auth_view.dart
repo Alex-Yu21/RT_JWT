@@ -1,22 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:test_auth/ui/providers/auth_provider.dart';
+import 'package:test_auth/ui/widgets/code_window_widget.dart';
 
-class AuthView extends StatefulWidget {
+class AuthView extends ConsumerStatefulWidget {
   const AuthView({super.key});
 
   @override
-  State<AuthView> createState() => _AuthViewState();
+  ConsumerState<AuthView> createState() => _AuthViewState();
 }
 
-class _AuthViewState extends State<AuthView> {
+class _AuthViewState extends ConsumerState<AuthView> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   bool _isLogin = false;
-  bool _isLoading = false;
 
   static const _appPadding = 24.0;
   static const _smallGap = SizedBox(height: 30.0);
   static const _bigGap = SizedBox(height: 50.0);
-  static const _orange = Color(0xFFF2796B);
 
   @override
   void dispose() {
@@ -37,18 +38,29 @@ class _AuthViewState extends State<AuthView> {
 
   Future<void> _handleSubmit() async {
     if (_formKey.currentState?.validate() ?? false) {
-      setState(() => _isLoading = true);
-      //TODO логика здесь или перенести все в провайдер
-      setState(() => _isLoading = false);
+      final email = _emailController.text.trim();
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _isLogin ? 'Login successful!' : 'Sign up successful!',
-            ),
-          ),
-        );
+      // oтправка кода на почту
+      final success = await ref.read(authProvider.notifier).sendCode(email);
+
+      if (success && mounted) {
+        // окно ввода кода
+        final code = await CodeWindowWidget.show(context, email);
+
+        // код введён, подтверждаем его
+        if (code != null && code.isNotEmpty && mounted) {
+          final confirmed = await ref
+              .read(authProvider.notifier)
+              .confirmCode(email, code);
+
+          if (confirmed && mounted) {
+            // авторизация
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Successfully authenticated!')),
+            );
+            // TODO: Навигация на главный экран
+          }
+        }
       }
     }
   }
@@ -62,14 +74,24 @@ class _AuthViewState extends State<AuthView> {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle textSmall = TextStyle(
-      fontSize: 12,
-      color: const Color(0xFF5B5B5B),
-    );
-    final TextStyle textMedium = TextStyle(
-      fontSize: 18,
-      fontWeight: FontWeight.w800,
-    );
+    final textTheme = Theme.of(context).textTheme;
+    final textSmall = textTheme.bodySmall!;
+    final textMedium = textTheme.bodyMedium!;
+
+    // состояние авторизации
+    final authState = ref.watch(authProvider);
+    final isLoading = authState.isLoading;
+
+    // ошибки если есть
+    ref.listen(authProvider, (previous, next) {
+      if (next.error != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(next.error!), backgroundColor: Colors.red),
+        );
+        // отказ = очищаем ошибку
+        ref.read(authProvider.notifier).clearError();
+      }
+    });
 
     return SafeArea(
       child: Scaffold(
@@ -82,8 +104,11 @@ class _AuthViewState extends State<AuthView> {
               children: [
                 Row(
                   children: [
-                    Text(_isLogin ? 'Login' : 'Sign Up', style: textMedium),
-                    SizedBox(width: 4),
+                    Text(
+                      _isLogin ? 'Login' : 'Sign Up',
+                      style: textMedium.copyWith(color: Colors.black),
+                    ),
+                    const SizedBox(width: 4),
                     Image.asset('assets/user.png'),
                   ],
                 ),
@@ -92,10 +117,7 @@ class _AuthViewState extends State<AuthView> {
                 Center(child: Image.asset('assets/login.png')),
                 _smallGap,
                 Center(
-                  child: Text(
-                    'Enter Your Email Address',
-                    style: textMedium.copyWith(color: _orange),
-                  ),
+                  child: Text('Enter Your Email Address', style: textMedium),
                 ),
                 _smallGap,
                 TextFormField(
@@ -111,7 +133,7 @@ class _AuthViewState extends State<AuthView> {
                   ),
                   textInputAction: TextInputAction.done,
                   validator: _validateEmail,
-                  enabled: !_isLoading,
+                  enabled: !isLoading,
                   onFieldSubmitted: (_) => _handleSubmit(),
                   keyboardType: TextInputType.emailAddress,
                 ),
@@ -119,20 +141,17 @@ class _AuthViewState extends State<AuthView> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _orange,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      elevation: 0,
-                    ),
-                    onPressed: _isLoading ? null : _handleSubmit,
-                    child: _isLoading
-                        ? const Center(child: CircularProgressIndicator())
-                        : Text(
-                            _isLogin ? 'Login' : 'Sign Up',
-                            style: textMedium.copyWith(color: Colors.white),
-                          ),
+                    onPressed: isLoading ? null : _handleSubmit,
+                    child: isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(_isLogin ? 'Login' : 'Sign Up'),
                   ),
                 ),
                 _bigGap,
@@ -146,10 +165,10 @@ class _AuthViewState extends State<AuthView> {
                       style: textSmall,
                     ),
                     TextButton(
-                      onPressed: _isLoading ? null : _toggleAuthMode,
+                      onPressed: isLoading ? null : _toggleAuthMode,
                       style: TextButton.styleFrom(
                         padding: EdgeInsets.zero,
-                        minimumSize: Size(0, 0),
+                        minimumSize: const Size(0, 0),
                       ),
                       child: Text(
                         _isLogin ? 'Sign up' : 'Login',

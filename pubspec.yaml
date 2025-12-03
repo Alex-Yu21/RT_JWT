@@ -1,13 +1,12 @@
 name: test_auth
 description: "A test RT JWT project."
-publish_to: 'none'
+publish_to: "none"
 version: 0.1.0
 
 environment:
   sdk: ^3.9.2
 
 dependencies:
- 
   flutter:
     sdk: flutter
 
@@ -24,3 +23,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/login.png
+    - assets/user.png

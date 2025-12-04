@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:test_auth/ui/providers/auth_provider.dart';
+import 'package:test_auth/ui/providers/email_validator_provider.dart'; // добавь импорт
+import 'package:test_auth/ui/views/user_id_view.dart';
 import 'package:test_auth/ui/widgets/code_window_widget.dart';
 
 class AuthView extends ConsumerStatefulWidget {
@@ -25,17 +27,6 @@ class _AuthViewState extends ConsumerState<AuthView> {
     super.dispose();
   }
 
-  String? _validateEmail(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your email';
-    }
-    final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-    if (!emailRegex.hasMatch(value)) {
-      return 'Please enter a valid email';
-    }
-    return null;
-  }
-
   Future<void> _handleSubmit() async {
     if (_formKey.currentState?.validate() ?? false) {
       final email = _emailController.text.trim();
@@ -53,12 +44,13 @@ class _AuthViewState extends ConsumerState<AuthView> {
               .read(authProvider.notifier)
               .confirmCode(email, code);
 
-          if (confirmed && mounted) {
+          if (mounted) {
             // авторизация
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Successfully authenticated!')),
-            );
-            // TODO: Навигация на главный экран
+            if (confirmed) {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (context) => const HomeView()),
+              );
+            }
           }
         }
       }
@@ -69,6 +61,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
     setState(() {
       _isLogin = !_isLogin;
       _formKey.currentState?.reset();
+      ref.read(emailValidatorProvider.notifier).clearError();
     });
   }
 
@@ -84,12 +77,20 @@ class _AuthViewState extends ConsumerState<AuthView> {
 
     // ошибки если есть
     ref.listen(authProvider, (previous, next) {
-      if (next.error != null && mounted) {
+      if (next.error != null && next.error != previous?.error && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(next.error!), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(next.error!),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
         );
         // отказ = очищаем ошибку
-        ref.read(authProvider.notifier).clearError();
+        Future.microtask(() {
+          if (mounted) {
+            ref.read(authProvider.notifier).clearError();
+          }
+        });
       }
     });
 
@@ -132,7 +133,8 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     ),
                   ),
                   textInputAction: TextInputAction.done,
-                  validator: _validateEmail,
+                  validator: (value) =>
+                      ref.read(emailValidatorProvider.notifier).validate(value),
                   enabled: !isLoading,
                   onFieldSubmitted: (_) => _handleSubmit(),
                   keyboardType: TextInputType.emailAddress,

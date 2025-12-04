@@ -97,21 +97,55 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final result = await _apiService.confirmCode(email, code);
 
-      if (result.isSuccess) {
-        final userIdResult = await _apiService.getUserId();
+      if (!result.isSuccess) {
+        // ошибка подтверждения кода
+        state = state.copyWith(
+          isAuthenticated: false,
+          isLoading: false,
+          error: result.error,
+        );
+        return false;
+      }
+      final userIdResult = await _apiService.getUserId();
 
+      if (userIdResult.isSuccess) {
+        // код подтвержден И userId получен
         state = state.copyWith(
           isAuthenticated: true,
-          userId: userIdResult.isSuccess ? userIdResult.data : null,
+          userId: userIdResult.data,
           isLoading: false,
         );
+        return true;
       } else {
-        state = state.copyWith(isLoading: false, error: result.error);
+        // код подтвержден,userId не получен
+        state = state.copyWith(
+          isAuthenticated: false,
+          userId: null,
+          isLoading: false,
+          error: userIdResult.error,
+        );
+        return false;
       }
-
-      return result.isSuccess;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isAuthenticated: false,
+        isLoading: false,
+        error: e.toString(),
+      );
+      return false;
+    }
+  }
+
+  // обновление JWT с RT
+  Future<bool> refreshAccessToken() async {
+    try {
+      final success = await _apiService.refreshToken();
+      if (!success) {
+        state = const AuthState();
+      }
+      return success;
+    } catch (e) {
+      state = const AuthState();
       return false;
     }
   }
@@ -124,7 +158,12 @@ class AuthNotifier extends Notifier<AuthState> {
 
   // очистка ошибки
   void clearError() {
-    state = state.copyWith(error: null);
+    state = AuthState(
+      isLoading: state.isLoading,
+      isAuthenticated: state.isAuthenticated,
+      userId: state.userId,
+      error: null,
+    );
   }
 }
 

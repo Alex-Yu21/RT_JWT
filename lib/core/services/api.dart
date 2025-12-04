@@ -29,7 +29,10 @@ class ApiService {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           // JWT
-          if (_accessToken != null && options.path.contains('/auth')) {
+          if (_accessToken != null &&
+              !options.path.contains('/login') &&
+              !options.path.contains('/confirm_code') &&
+              !options.path.contains('/refresh_token')) {
             options.headers['Auth'] = 'Bearer $_accessToken';
           }
           return handler.next(options);
@@ -182,10 +185,12 @@ class ApiService {
   // сохранение токенов в хранилище
   Future<void> _saveTokens(Map<String, dynamic> data) async {
     final jwt = data['jwt'];
-    final refreshToken = data['token'];
+    final refreshToken = data['refresh_token'] ?? data['token'];
+
     if (jwt == null || refreshToken == null) {
       throw Exception('неполные данные токенов');
     }
+
     _accessToken = jwt;
     await _storage.write(key: _accessTokenKey, value: jwt);
     await _storage.write(key: _refreshTokenKey, value: refreshToken);
